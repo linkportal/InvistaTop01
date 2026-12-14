@@ -4,3 +4,5 @@ Thumbs.db
 backend/node_modules/
 backend/invistatop.db
 backend/.env
+_Bak/
+backend/logs/

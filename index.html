@@ -290,6 +290,7 @@ footer{background:var(--navy-800);padding:70px 0 30px;border-top:1px solid rgba(
       </div>
       <a class="login" id="loginBtn" onclick="openModal('loginModal')">Entrar</a>
       <a class="btn btn-gold" id="registerBtn" onclick="openModal('registerModal')">Criar conta</a>
+      <button class="btn btn-outline" id="deployBtn" onclick="deploySite()" title="Deploy para GitHub">⟳ Deploy</button>
       <button class="mobile-toggle" id="mobileToggle">☰</button>
     </div>
   </div>
@@ -619,7 +620,16 @@ footer{background:var(--navy-800);padding:70px 0 30px;border-top:1px solid rgba(
 <div class="toast" id="toast"><span class="toast-msg" id="toastMsg"></span></div>
 
 <script>
-const API = window.location.origin + '/api';
+// URL da API - pode ser configurada via parametro de URL (?api=) ou localStorage
+const urlParams = new URLSearchParams(window.location.search);
+const apiFromUrl = urlParams.get('api');
+const apiFromStorage = localStorage.getItem('invistatop_api_url');
+const API = apiFromUrl || apiFromStorage || (window.location.origin + '/api');
+
+if (apiFromUrl) {
+  localStorage.setItem('invistatop_api_url', apiFromUrl);
+}
+
 let token = localStorage.getItem('token');
 let currentUser = null;
 let properties = [];
@@ -1094,6 +1104,27 @@ document.getElementById('passForm').addEventListener('submit', async e => {
     showToast('Senha alterada com sucesso');
   } catch (e) { showToast(e.message, 'error'); }
 });
+
+// DEPLOY
+async function deploySite() {
+  const btn = document.getElementById('deployBtn');
+  const originalText = btn.textContent;
+  btn.textContent = '⏳ Deployando...';
+  btn.disabled = true;
+
+  try {
+    const data = await api('/deploy', { method: 'POST' });
+    showToast(data.message || 'Deploy iniciado com sucesso!');
+    console.log('Deploy response:', data);
+  } catch (e) {
+    showToast('Erro no deploy: ' + e.message, 'error');
+    // Fallback: instruções para deploy manual
+    console.log('Deploy manual: execute deploy.bat');
+  } finally {
+    btn.textContent = originalText;
+    btn.disabled = false;
+  }
+}
 
 // INIT
 loadUser();

@@ -30,9 +30,9 @@ router.get('/dashboard', (req, res) => {
       ORDER BY i.created_at DESC LIMIT 5
     `);
     const monthlyData = query(`
-      SELECT strftime('%Y-%m', created_at) as month, SUM(amount) as total, type
+      SELECT TO_CHAR(created_at, 'YYYY-MM') as month, SUM(amount) as total, type
       FROM transactions
-      WHERE created_at >= date('now', '-6 months')
+      WHERE created_at >= CURRENT_DATE - INTERVAL '6 months'
       GROUP BY month, type
       ORDER BY month
     `);

@@ -17,6 +17,7 @@ app.use('/api/investments', require('./routes/investments'));
 app.use('/api/dividends', require('./routes/dividends'));
 app.use('/api/transactions', require('./routes/transactions'));
 app.use('/api/admin', require('./routes/admin'));
+app.use('/api/deploy', require('./routes/deploy'));
 
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });

@@ -46,7 +46,7 @@ router.post('/login', (req, res) => {
     if (!user || !bcrypt.compareSync(password, user.password)) {
       return res.status(401).json({ error: 'Email ou senha incorretos' });
     }
-    run('UPDATE users SET last_login = CURRENT_TIMESTAMP WHERE id = ?', [user.id]);
+    run('UPDATE users SET last_login = NOW() WHERE id = ?', [user.id]);
     const token = jwt.sign({ userId: user.id }, JWT_SECRET, { expiresIn: '7d' });
     res.json({
       token,
@@ -132,7 +132,7 @@ router.delete('/me', auth, (req, res) => {
     if (password && !bcrypt.compareSync(password, user.password)) {
       return res.status(401).json({ error: 'Senha incorreta' });
     }
-    run('UPDATE users SET status = "inactive" WHERE id = ?', [req.userId]);
+    run('UPDATE users SET status = $1 WHERE id = ?', ['inactive', req.userId]);
     res.json({ success: true, message: 'Conta desativada' });
   } catch (e) {
     res.status(500).json({ error: e.message });
