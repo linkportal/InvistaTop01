@@ -18,6 +18,7 @@ app.use('/api/dividends', require('./routes/dividends'));
 app.use('/api/transactions', require('./routes/transactions'));
 app.use('/api/admin', require('./routes/admin'));
 app.use('/api/deploy', require('./routes/deploy'));
+app.use('/api/configurar', require('./routes/configurar')); // Admin de Configuracoes (padrao Renato)
 
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
