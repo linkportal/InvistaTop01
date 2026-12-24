@@ -624,7 +624,10 @@ footer{background:var(--navy-800);padding:70px 0 30px;border-top:1px solid rgba(
 const urlParams = new URLSearchParams(window.location.search);
 const apiFromUrl = urlParams.get('api');
 const apiFromStorage = localStorage.getItem('invistatop_api_url');
-const API = apiFromUrl || apiFromStorage || (window.location.origin + '/api');
+const API_PADRAO = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+  ? window.location.origin + '/api'
+  : 'https://invistatop01-api.linkportal.workers.dev/api'; // API no Cloudflare, banco Neon invista-top
+const API = apiFromUrl || apiFromStorage || API_PADRAO;
 
 if (apiFromUrl) {
   localStorage.setItem('invistatop_api_url', apiFromUrl);

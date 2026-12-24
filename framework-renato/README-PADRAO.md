@@ -49,3 +49,32 @@ valido (permissao Workers Scripts: Edit), publica assim:
 
 Chave nunca vai para o chat nem para o codigo. Valor guardado
 criptografado (AES-256-GCM) na tabela Configurar deste projeto.
+
+## Atualizacao 2026-12-24 — site ligado a API (0.2.0), falta so o token D
+
+- Front publicado apontando para a API: `index.html`, `admin.html` e
+  `admin-configuracoes.html` chamam
+  `https://invistatop01-api.linkportal.workers.dev/api` (em localhost
+  continua usando o backend local). O dominio invista.top hoje e uma
+  vitrine separada (Wix); o site deste repo roda no Worker estatico
+  `invistatop01` e no GitHub Pages, os dois republicam do push.
+- Worker `invistatop01-api` 0.2.0 publicado (sem nenhum secret ainda):
+  alem da Configurar, tem as rotas do site — `/api/properties`,
+  `/api/auth/*`, `/api/investments`, `/api/dividends`,
+  `/api/transactions`, `/api/admin/*` — lendo/gravando no Neon
+  invista-top. Testado local contra o banco real (leitura): health
+  "neon conectado", properties `[]` (tabela vazia), dashboard zerado.
+- Banco Neon invista-top (`neondb`): 7 tabelas — `configurar` com
+  A/B/C/E/F preenchidas criptografadas e D vazio; `users`,
+  `properties`, `investments`, `dividends`, `transactions` e
+  `settings` vazias (0 linhas). Nada foi apagado nem semeado.
+- Sem o secret `DATABASE_URL` no Worker, o health responde
+  "sem DATABASE_URL" e as rotas do site respondem 503 explicando —
+  o site abre igual a antes (lista de imoveis vazia), nao quebra.
+- Durante esta ligacao o secret `DATABASE_URL` foi aplicado no
+  `invistatop01-api` (health ao vivo: "neon conectado", `/api/properties`
+  responde `[]` do banco real). Falta so o secret `ADMIN_TOKEN` no
+  Worker — o Aplicar nas plataformas grava os dois quando o token
+  Cloudflare D estiver salvo; sem ele, a tela de Configuracoes usa o
+  token guardado na tabela e a sessao do site usa a DATABASE_URL
+  como chave de assinatura.

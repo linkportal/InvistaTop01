@@ -269,7 +269,10 @@ input,select,textarea{font-family:inherit}
 <div class="toast" id="toast"></div>
 
 <script>
-const API = '/api/admin';
+const API_BASE = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+  ? '/api'
+  : 'https://invistatop01-api.linkportal.workers.dev/api'; // API no Cloudflare, banco Neon invista-top
+const API = API_BASE + '/admin';
 let token = localStorage.getItem('adminToken');
 let currentUser = null;
 let currentPage = {};
@@ -327,7 +330,7 @@ document.getElementById('loginForm').addEventListener('submit', async e => {
   e.preventDefault();
   document.getElementById('loginError').textContent = '';
   try {
-    const data = await fetch('/api/auth/login', {
+    const data = await fetch(API_BASE + '/auth/login', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: document.getElementById('loginEmail').value, password: document.getElementById('loginPass').value })
     }).then(r => r.json());
@@ -676,7 +679,7 @@ function renderPag(id, pages, current, fn) {
 
 // INIT
 if (token) {
-  fetch('/api/auth/me', { headers: { 'Authorization': 'Bearer ' + token } })
+  fetch(API_BASE + '/auth/me', { headers: { 'Authorization': 'Bearer ' + token } })
     .then(r => r.json()).then(d => {
       if (d.is_admin) { currentUser = d; showLayout(); }
       else logout();
