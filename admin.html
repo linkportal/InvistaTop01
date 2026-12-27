@@ -269,9 +269,10 @@ input,select,textarea{font-family:inherit}
 <div class="toast" id="toast"></div>
 
 <script>
-const API_BASE = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+const API_BASE = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+    || window.location.hostname.endsWith('.workers.dev'))
   ? '/api'
-  : 'https://invistatop01-api.linkportal.workers.dev/api'; // API no Cloudflare, banco Neon invista-top
+  : 'https://invistatop01.linkportal.workers.dev/api'; // site+API no Worker invistatop01
 const API = API_BASE + '/admin';
 let token = localStorage.getItem('adminToken');
 let currentUser = null;

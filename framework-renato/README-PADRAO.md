@@ -78,3 +78,24 @@ criptografado (AES-256-GCM) na tabela Configurar deste projeto.
   Cloudflare D estiver salvo; sem ele, a tela de Configuracoes usa o
   token guardado na tabela e a sessao do site usa a DATABASE_URL
   como chave de assinatura.
+
+## Atualizacao 2026-12-27 — Worker unico invistatop01 0.3.0 + imoveis de exemplo
+
+- Site e API no MESMO Worker `invistatop01`
+  (https://invistatop01.linkportal.workers.dev/): raiz, `/admin.html`,
+  `/admin-configuracoes.html` e `/api/*` (health 0.3.0, "neon conectado").
+  Secrets `DATABASE_URL`/`ADMIN_TOKEN` gravados nele pelo
+  **Aplicar nas plataformas** (workerNome do codigo agora e
+  `invistatop01`), valores nunca exibidos.
+- Front nao chama mais o `invistatop01-api`: em `*.workers.dev` e
+  localhost usa a API da propria origem; no GitHub Pages chama
+  `https://invistatop01.linkportal.workers.dev/api`.
+- Imoveis recuperados: os 8 imoveis ficticios do backup local de
+  05/12/2026 (`_Bak/bak 2026.12.05`, pasta "( imoveis ficticios do IA )",
+  mesmos do `backend/seed.js`) foram semeados no Neon invista-top,
+  marcados "(exemplo)" no titulo e na descricao. `/api/properties`
+  responde os 8. Usuario/saldo do backup NAO foram migrados (users=0).
+- `invistatop01-api` NAO foi desligado: recebe o mesmo codigo 0.3.0
+  como alias porque o Dinka02 ainda le
+  `invistatop01-api.../api/properties`. Desligar so quando nada
+  depender dele (atualizar o Dinka02 para o endereco sem -api antes).

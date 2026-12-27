@@ -624,10 +624,13 @@ footer{background:var(--navy-800);padding:70px 0 30px;border-top:1px solid rgba(
 const urlParams = new URLSearchParams(window.location.search);
 const apiFromUrl = urlParams.get('api');
 const apiFromStorage = localStorage.getItem('invistatop_api_url');
-const API_PADRAO = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+// Site e API no mesmo Worker invistatop01 (0.3.0); no GitHub Pages a API
+// continua sendo esse Worker. O antigo invistatop01-api nao e mais usado aqui.
+const API_PADRAO = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+    || window.location.hostname.endsWith('.workers.dev'))
   ? window.location.origin + '/api'
-  : 'https://invistatop01-api.linkportal.workers.dev/api'; // API no Cloudflare, banco Neon invista-top
-const API = apiFromUrl || apiFromStorage || API_PADRAO;
+  : 'https://invistatop01.linkportal.workers.dev/api';
+const API = apiFromUrl || (apiFromStorage && !apiFromStorage.includes('invistatop01-api') ? apiFromStorage : null) || API_PADRAO;
 
 if (apiFromUrl) {
   localStorage.setItem('invistatop_api_url', apiFromUrl);

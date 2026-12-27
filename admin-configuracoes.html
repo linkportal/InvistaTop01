@@ -24,10 +24,12 @@ O valor fica guardado na tabela <b>Configurar</b> do banco deste projeto e
 Cloudflare automaticamente — você não precisa cadastrar nada lá na mão.</p>
 <button onclick="aplicar()">Aplicar nas plataformas</button></div>
 <script>
+const apiGuardada = localStorage.getItem('api_configurar');
 const apiBase = new URLSearchParams(location.search).get('api')
-  || localStorage.getItem('api_configurar') || window.API_URL
-  || ((location.hostname === 'localhost' || location.hostname === '127.0.0.1')
-      ? '' : 'https://invistatop01-api.linkportal.workers.dev'); // API no Cloudflare, banco Neon invista-top
+  || (apiGuardada && !apiGuardada.includes('invistatop01-api') ? apiGuardada : null) || window.API_URL
+  || ((location.hostname === 'localhost' || location.hostname === '127.0.0.1'
+       || location.hostname.endsWith('.workers.dev'))
+      ? '' : 'https://invistatop01.linkportal.workers.dev'); // site+API no Worker invistatop01
 if (apiBase) localStorage.setItem('api_configurar', apiBase);
 const api = apiBase + '/api/configurar';
 const cab = () => ({ 'Content-Type': 'application/json',
