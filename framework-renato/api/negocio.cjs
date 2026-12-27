@@ -18,7 +18,7 @@ function criarNegocio(deps) {
   // Senha de usuario: PBKDF2 (WebCrypto). Token de sessao: HMAC-SHA256
   // com chave derivada do ADMIN_TOKEN (ou da DATABASE_URL) do secret —
   // nenhum segredo no codigo.
-  const VERSAO = '0.8.0';
+  const VERSAO = '0.8.1';
   const num = (v) => (v === null || v === undefined ? v : Number(v));
   function resp(status, corpo) {
     const c = corpo && corpo.erro && !corpo.error ? { ...corpo, error: corpo.erro } : corpo;
@@ -124,6 +124,15 @@ function criarNegocio(deps) {
     yield_annual: num(p.yield_annual), appreciation: num(p.appreciation),
     tokens_available: p.total_tokens - p.tokens_sold,
     progress_pct: p.total_tokens ? Math.round((p.tokens_sold / p.total_tokens) * 100) : 0 });
+  // Vitrine pública sem aviso de exemplo: a marca interna continua no
+  // banco/Admin (comTokens), mas título/descrição públicos vão limpos.
+  const comTokensPublico = (p) => {
+    const { exemplo, ...limpo } = comTokens(p);
+    return { ...limpo,
+      title: String(p.title || '').replace(/\s*\(exemplo\)\s*$/i, ''),
+      description: String(p.description || '')
+        .replace(/^exemplo fict[^.]*(?:\.\s*|$)/i, '') };
+  };
   function paginacao(url) {
     const page = Math.max(1, Number(url.searchParams.get('page') || 1));
     const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit') || 20)));
@@ -240,14 +249,14 @@ function criarNegocio(deps) {
         : sort === 'price_asc' ? ' order by token_price asc'
         : sort === 'price_desc' ? ' order by token_price desc'
         : ' order by created_at desc';
-      return resp(200, (await q(env, sql, params)).map(comTokens));
+      return resp(200, (await q(env, sql, params)).map(comTokensPublico));
     }
     if (seg[1] === 'properties' && idRota && metodo === 'GET') {
       const p = await um(env, 'select * from properties where id = $1', [idRota]);
       if (!p) return resp(404, { erro: 'Imóvel não encontrado' });
       const inv = await um(env,
         'select count(distinct user_id)::int as count, coalesce(sum(tokens),0)::int as total_tokens from investments where property_id = $1', [idRota]);
-      return resp(200, { ...comTokens(p), investors_count: inv.count, investors_tokens: inv.total_tokens });
+      return resp(200, { ...comTokensPublico(p), investors_count: inv.count, investors_tokens: inv.total_tokens });
     }
     if (rota === 'properties' && metodo === 'POST') {
       await exigirAdmin(req, env);
@@ -518,7 +527,7 @@ function criarNegocio(deps) {
         const user = await um(env, 'select * from users where id = $1', [subId]);
         if (!user) return resp(404, { erro: 'Não encontrado' });
         return resp(200, { ...publicoUser(user),
-          investments: await q(env, 'select i.*, p.title from investments i join properties p on i.property_id=p.id where i.user_id=$1', [subId]),
+          investments: (await q(env, 'select i.*, p.title from investments i join properties p on i.property_id=p.id where i.user_id=$1', [subId])).map((i) => ({ ...i, title: String(i.title || '').replace(/\s*\(exemplo\)\s*$/i, '') })),
           transactions: await q(env, 'select * from transactions where user_id=$1 order by created_at desc limit 20', [subId]) });
       }
       if (sub === 'users' && metodo === 'POST') {

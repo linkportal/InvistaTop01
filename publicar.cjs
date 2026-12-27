@@ -8,7 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 
-const CONFIG_PUB = {"raiz": __dirname, "configurar": "framework-renato/api/configurar.cjs", "neon": "framework-renato/api/neon.cjs", "neonAjudante": "../framework-renato/ferramentas/neon-conector.py", "neonProjetoId": "nameless-smoke-76332046", "neonProjeto": "invista-top", "neonBanco": "neondb", "worker": "invistatop01", "workerArquivo": "framework-renato/api/worker.js", "versao": "0.8.0", "url": "https://invistatop01.linkportal.workers.dev", "paginasConferir": ["/admin", "/admin-configuracoes.html"]};
+const CONFIG_PUB = {"raiz": __dirname, "configurar": "framework-renato/api/configurar.cjs", "neon": "framework-renato/api/neon.cjs", "neonAjudante": "../framework-renato/ferramentas/neon-conector.py", "neonProjetoId": "nameless-smoke-76332046", "neonProjeto": "invista-top", "neonBanco": "neondb", "worker": "invistatop01", "workerArquivo": "framework-renato/api/worker.js", "versao": "0.8.1", "url": "https://invistatop01.linkportal.workers.dev", "paginasConferir": ["/admin", "/admin-configuracoes.html"]};
 const RAIZ = CONFIG_PUB.raiz;
 const { descriptografar } = require(path.join(RAIZ, CONFIG_PUB.configurar));
 const { sqlNeon } = require(path.join(RAIZ, CONFIG_PUB.neon));
@@ -129,7 +129,7 @@ async function principal() {
   const imoveis = await (await fetch(url + '/api/properties')).json();
   console.log('imóveis ao vivo: ' + (Array.isArray(imoveis) ? imoveis.length : '?'));
   if (!Array.isArray(imoveis) || imoveis.length !== 8)
-    throw new Error('esperado 8 imóveis de exemplo; veio ' +
+    throw new Error('esperado 8 imóveis; veio ' +
       JSON.stringify(imoveis).slice(0, 200));
 
   // Backup padrão Motos03 ao vivo: status com acesso direto
@@ -155,6 +155,13 @@ async function principal() {
   console.log('backup código zip (esperado 302): HTTP ' + zip.status);
   if (zip.status !== 302) throw new Error('zip do código não redirecionou');
 
+  if (imoveis.some((p) => p.exemplo || /\(exemplo\)/i.test(p.title || '') ||
+      /^exemplo fict/i.test(p.description || '')))
+    throw new Error('vitrine pública ainda mostra aviso de exemplo');
+  const paginaInicial = await (await fetch(url + '/')).text();
+  if (/deployBtn|deploySite|>\s*EXEMPLO\s*</i.test(paginaInicial))
+    throw new Error('área de clientes ainda mostra Deploy/EXEMPLO');
+  console.log('área de clientes sem Deploy e imóveis sem aviso exemplo: OK');
   for (const pagina of CONFIG_PUB.paginasConferir) {
     const html = await (await fetch(url + pagina)).text();
     console.log('página ' + pagina + ': backup=' +

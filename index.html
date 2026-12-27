@@ -294,7 +294,6 @@ footer{background:var(--navy-800);padding:70px 0 30px;border-top:1px solid rgba(
       </div>
       <a class="login" id="loginBtn" onclick="openModal('loginModal')">Entrar</a>
       <a class="btn btn-gold" id="registerBtn" onclick="openModal('registerModal')">Criar conta</a>
-      <button class="btn btn-outline" id="deployBtn" onclick="deploySite()" title="Deploy para GitHub">⟳ Deploy</button>
       <button class="mobile-toggle" id="mobileToggle">☰</button>
     </div>
   </div>
@@ -801,7 +800,7 @@ function renderProperties() {
     const typeLabel = { residential: 'Residencial', commercial: 'Comercial', logistics: 'Logística', premium: 'Alta renda' };
     const img = getPropImage(p, i);
     return `<div class="card reveal">
-      <div class="card-img"><div class="ph" style="background:url('${img}') center/cover no-repeat"></div><span class="card-tag">${typeLabel[p.type] || p.type}</span>${p.exemplo ? '<span class="card-tag" style="left:auto;right:52px;background:#7c5c00;color:#ffe9a8">EXEMPLO</span>' : ''}<div class="card-fav" onclick="event.stopPropagation();this.textContent=this.textContent==='♥'?'♡':'♥'">♡</div></div>
+      <div class="card-img"><div class="ph" style="background:url('${img}') center/cover no-repeat"></div><span class="card-tag">${typeLabel[p.type] || p.type}</span><div class="card-fav" onclick="event.stopPropagation();this.textContent=this.textContent==='♥'?'♡':'♥'">♡</div></div>
       <div class="card-body">
         <div class="card-loc">📍 ${p.location}</div>
         <div class="card-title">${p.title}</div>
@@ -1114,27 +1113,6 @@ document.getElementById('passForm').addEventListener('submit', async e => {
     showToast('Senha alterada com sucesso');
   } catch (e) { showToast(e.message, 'error'); }
 });
-
-// DEPLOY
-async function deploySite() {
-  const btn = document.getElementById('deployBtn');
-  const originalText = btn.textContent;
-  btn.textContent = '⏳ Deployando...';
-  btn.disabled = true;
-
-  try {
-    const data = await api('/deploy', { method: 'POST' });
-    showToast(data.message || 'Deploy iniciado com sucesso!');
-    console.log('Deploy response:', data);
-  } catch (e) {
-    showToast('Erro no deploy: ' + e.message, 'error');
-    // Fallback: instruções para deploy manual
-    console.log('Deploy manual: execute deploy.bat');
-  } finally {
-    btn.textContent = originalText;
-    btn.disabled = false;
-  }
-}
 
 // INIT
 loadUser();

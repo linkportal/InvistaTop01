@@ -10,7 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 
-const VERSAO = '0.8.0';
+const VERSAO = '0.8.1';
 const RAIZ = path.join(__dirname, '..', '..');
 
 function embutir(arquivo, nome, retorno) {
@@ -49,12 +49,12 @@ function montarWorker() {
     ' b64: __configurar.b64, deB64: __configurar.deB64,' +
     ' criarBackup: __backup.criarBackup });\n' +
     'const __VERSAO = __neg.VERSAO;\n' +
-    // Genérica: configurar A–F, dados (só properties pública; escrita
-    // Admin) e objetos Imoveis/Resumo. users/investments/etc. fora de
+    // Genérica: configurar A–F, dados (properties só Admin, para a
+    // marca interna de exemplo não vazar) e objetos Imoveis/Resumo. users/investments/etc. fora de
     // /api/dados de propósito (senha/saldo nunca pela porta genérica).
     'const __api = __generica.criarApiGenerica({\n' +
     "  servico: 'invistatop01', versao: __VERSAO,\n" +
-    "  tabelas: ['properties'], publicas: ['properties'],\n" +
+    "  tabelas: ['properties'], publicas: [],\n" +
     '  objetos: __objetos.objetos,\n' +
     '}, { criarApi: __nucleo.criarApi,' +
     ' criarConfigurar: __configurar.criarConfigurar,' +

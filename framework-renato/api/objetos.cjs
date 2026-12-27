@@ -26,8 +26,9 @@ const objetos = {
         consulta += ' limit $' + params.length;
         const linhas = await sql(consulta, params);
         return linhas.map((p) => ({ ...p,
-          exemplo: /\(exemplo\)\s*$/i.test(p.title || '') ||
-            /^exemplo fict/i.test(p.description || ''),
+          title: String(p.title || '').replace(/\s*\(exemplo\)\s*$/i, ''),
+          description: String(p.description || '')
+            .replace(/^exemplo fict[^.]*(?:\.\s*|$)/i, ''),
           total_value: num(p.total_value), token_price: num(p.token_price),
           yield_annual: num(p.yield_annual), appreciation: num(p.appreciation),
           tokens_available: p.total_tokens - p.tokens_sold,
@@ -52,8 +53,9 @@ const objetos = {
           ' from investments where property_id = $1', [String(args.id)]))[0];
         const num = (v) => (v === null || v === undefined ? v : Number(v));
         return { ...p,
-          exemplo: /\(exemplo\)\s*$/i.test(p.title || '') ||
-            /^exemplo fict/i.test(p.description || ''),
+          title: String(p.title || '').replace(/\s*\(exemplo\)\s*$/i, ''),
+          description: String(p.description || '')
+            .replace(/^exemplo fict[^.]*(?:\.\s*|$)/i, ''),
           total_value: num(p.total_value), token_price: num(p.token_price),
           yield_annual: num(p.yield_annual), appreciation: num(p.appreciation),
           tokens_available: p.total_tokens - p.tokens_sold,

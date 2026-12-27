@@ -47,17 +47,17 @@ const req = (metodo, caminho, corpo, token) => new Request(
 (async () => {
   const api = criarApiGenerica({
     servico: 'invistatop01', versao: VERSAO,
-    tabelas: ['properties'], publicas: ['properties'],
+    tabelas: ['properties'], publicas: [],
     objetos, sqlImpl: sqlFalso, lojaConfigurar: loja });
 
-  await ok('versão única 0.8.0 (gerador = negócio)', () => {
+  await ok('versão única 0.8.1 (gerador = negócio)', () => {
     const json = (status, corpo) => new Response(JSON.stringify(corpo),
       { status, headers: { 'Content-Type': 'application/json' } });
     const neg = criarNegocio({ sqlNeon: sqlFalso, json,
       erro: (status, msg) => Object.assign(new Error(msg), { status }),
       b64: (buf) => Buffer.from(buf).toString('base64'),
       deB64: (s) => Uint8Array.from(Buffer.from(s, 'base64')) });
-    assert.strictEqual(VERSAO, '0.8.0');
+    assert.strictEqual(VERSAO, '0.8.1');
     assert.strictEqual(neg.VERSAO, VERSAO);
   });
 
@@ -65,14 +65,16 @@ const req = (metodo, caminho, corpo, token) => new Request(
     const r = await api.tratar(req('GET', '/api/objetos'), env);
     const d = await r.json();
     assert.deepStrictEqual(d.objetos.map((o) => o.nome), ['Imoveis', 'Resumo']);
-    assert.strictEqual(d.versao, '0.8.0');
+    assert.strictEqual(d.versao, '0.8.1');
   });
 
-  await ok('Imoveis.listar público, com exemplo/tokens calculados', async () => {
+  await ok('Imoveis.listar público sem aviso de exemplo, tokens calculados', async () => {
     const r = await api.tratar(req('GET', '/api/objeto/Imoveis/listar'), env);
     const d = await r.json();
     assert.strictEqual(r.status, 200);
-    assert.strictEqual(d.resultado[0].exemplo, true);
+    assert.strictEqual(d.resultado[0].exemplo, undefined);
+    assert.strictEqual(d.resultado[0].title, 'Galpão Logístico');
+    assert.strictEqual(d.resultado[0].description, '');
     assert.strictEqual(d.resultado[0].tokens_available, 7500);
     assert.strictEqual(d.resultado[0].progress_pct, 25);
     assert.strictEqual(d.resultado[0].token_price, 100);
@@ -96,8 +98,10 @@ const req = (metodo, caminho, corpo, token) => new Request(
     assert.strictEqual(d.resultado.imoveis, 8);
   });
 
-  await ok('dados: properties pública; users/configurar fora da porta', async () => {
+  await ok('dados: properties só Admin; users/configurar fora da porta', async () => {
     let r = await api.tratar(req('GET', '/api/dados/properties'), env);
+    assert.strictEqual(r.status, 401, 'marca interna não vaza pela porta genérica');
+    r = await api.tratar(req('GET', '/api/dados/properties', null, 'token-teste'), env);
     assert.strictEqual(r.status, 200);
     r = await api.tratar(req('GET', '/api/dados/users'), env);
     assert.strictEqual(r.status, 404);
@@ -128,7 +132,8 @@ const req = (metodo, caminho, corpo, token) => new Request(
     let r = await neg.tratarNegocio(req('GET', '/api/properties'), env, url, '/api/properties');
     let d = await r.json();
     assert.strictEqual(r.status, 200);
-    assert.strictEqual(d[0].exemplo, true);
+    assert.strictEqual(d[0].exemplo, undefined);
+    assert.strictEqual(d[0].title, 'Galpão Logístico');
     url = new URL('http://x/api/properties/abc');
     r = await neg.tratarNegocio(req('GET', '/api/properties/abc'), env, url, '/api/properties/abc');
     assert.strictEqual(r.status, 200);
@@ -210,7 +215,7 @@ const req = (metodo, caminho, corpo, token) => new Request(
       { yield_annual: 11 }, 'token-teste');
     assert.strictEqual(r.status, 200); assert.strictEqual(r.d.yield_annual, 11);
     r = await chamar('GET', '/api/admin/verificar', null, 'token-teste');
-    assert.strictEqual(r.status, 200); assert.strictEqual(r.d.versao, '0.8.0');
+    assert.strictEqual(r.status, 200); assert.strictEqual(r.d.versao, '0.8.1');
     r = await chamar('DELETE',
       '/api/admin/properties/' + id + '?definitivo=1', null, 'token-teste');
     assert.strictEqual(r.status, 200); assert.strictEqual(r.d.excluido, true);
