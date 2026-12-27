@@ -99,3 +99,28 @@ criptografado (AES-256-GCM) na tabela Configurar deste projeto.
   como alias porque o Dinka02 ainda le
   `invistatop01-api.../api/properties`. Desligar so quando nada
   depender dele (atualizar o Dinka02 para o endereco sem -api antes).
+
+## Atualizacao 2026-12-27 — API generica + objetos 0.5.0
+
+- Migrado para a API generica do framework-renato onde coube, sem
+  quebrar rota: `framework-renato/api/generica.cjs` (+ copias
+  `neon/configurar/nucleo.cjs`) serve `/api/configurar` (A-F, estado
+  sem valor abre sem token; salvar/aplicar so com token Admin),
+  `/api/dados/properties` (unica tabela na porta generica, leitura
+  publica, escrita Admin — `users`/investimentos/saldos fora dela) e
+  objetos com metodos proprios em `/api/objeto/:nome/:metodo`
+  (registro `/api/objetos`): `Imoveis.listar`/`Imoveis.detalhe`
+  publicos e `Resumo.geral` so Admin — ver `api/objetos.cjs`.
+- Rotas do site intactas em `api/negocio.cjs` (extraidas do worker
+  monolitico, incluindo a marcacao "(exemplo)" da 0.4.0 local):
+  `/api/properties`, auth, investimentos, dividendos, transacoes,
+  admin. Health/versao/site com o mesmo formato de antes.
+- `worker.js` agora e gerado: `node framework-renato/api/gerar-worker.cjs`
+  (paginas index/admin/admin-configuracoes embutidas do repo).
+  Testes: `node test/teste-generica.cjs` (8, sem banco real).
+- Worker `invistatop01` 0.5.0 publicado preservando secrets
+  DATABASE_URL/ADMIN_TOKEN (keep_bindings) e verificado ao vivo:
+  health neon conectado, 8 imoveis em `/api/properties`,
+  `/api/objeto/Imoveis/listar` e `/api/dados/properties`,
+  configurar A-F configuradas, Resumo sem token 401.
+  `invistatop01-api` continua desligado (script preservado).

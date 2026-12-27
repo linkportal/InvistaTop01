@@ -1,0 +1,144 @@
+// Testes da migração p/ API genérica (v0.5.0): objetos Imoveis/Resumo,
+// dados só properties, configurar A–F sem valor e rotas de negócio
+// intactas (/api/properties, detalhe, auth). SQL/loja falsos —
+// nenhum banco/Worker real é tocado.
+// Rodar: node test/teste-generica.cjs
+'use strict';
+const assert = require('assert');
+const path = require('path');
+const API = path.join(__dirname, '..', 'framework-renato', 'api');
+const { criarApiGenerica } = require(path.join(API, 'generica.cjs'));
+const { objetos } = require(path.join(API, 'objetos.cjs'));
+const { criarNegocio } = require(path.join(API, 'negocio.cjs'));
+const { VERSAO } = require(path.join(API, 'gerar-worker.cjs'));
+
+let passou = 0;
+async function ok(nome, fn) { await fn(); passou++; console.log('ok -', nome); }
+
+const imovel = { id: 'abc', title: 'Galpão Logístico (exemplo)',
+  location: 'SP', type: 'logistics', description: 'Exemplo fictício',
+  total_value: '1000000', token_price: '100', total_tokens: 10000,
+  tokens_sold: 2500, yield_annual: '12.5', appreciation: '5',
+  status: 'active', created_at: '2026-12-27' };
+
+const sqlFalso = async (env, query) => {
+  if (/select 1/.test(query)) return [{ ok: 1 }];
+  if (/information_schema\.columns/.test(query))
+    return Object.keys(imovel).map((c) => ({ column_name: c }));
+  if (/count\(\*\)::int from properties/.test(query))
+    return [{ imoveis: 8, imoveis_ativos: 8, usuarios: 0,
+      investimentos: 0, total_investido: 0 }];
+  if (/from investments where property_id/.test(query))
+    return [{ count: 0, total_tokens: 0 }];
+  if (/from properties/.test(query)) return [imovel];
+  throw new Error('SQL inesperado no teste: ' + query);
+};
+const mapa = new Map([['ADMIN_TOKEN', 'enc:v1:nao-importa']]);
+const loja = { listar: async () => new Map(mapa),
+  salvar: async (env, nome, valor) => { mapa.set(nome, valor); } };
+const env = { DATABASE_URL: 'postgres://falso', ADMIN_TOKEN: 'token-teste' };
+const req = (metodo, caminho, corpo, token) => new Request(
+  'http://localhost' + caminho, { method: metodo,
+    headers: { 'Content-Type': 'application/json',
+      ...(token ? { 'X-Admin-Token': token } : {}) },
+    body: corpo ? JSON.stringify(corpo) : undefined });
+
+(async () => {
+  const api = criarApiGenerica({
+    servico: 'invistatop01', versao: VERSAO,
+    tabelas: ['properties'], publicas: ['properties'],
+    objetos, sqlImpl: sqlFalso, lojaConfigurar: loja });
+
+  await ok('versão única 0.5.0 (gerador = negócio)', () => {
+    const json = (status, corpo) => new Response(JSON.stringify(corpo),
+      { status, headers: { 'Content-Type': 'application/json' } });
+    const neg = criarNegocio({ sqlNeon: sqlFalso, json,
+      erro: (status, msg) => Object.assign(new Error(msg), { status }),
+      b64: (buf) => Buffer.from(buf).toString('base64'),
+      deB64: (s) => Uint8Array.from(Buffer.from(s, 'base64')) });
+    assert.strictEqual(VERSAO, '0.5.0');
+    assert.strictEqual(neg.VERSAO, VERSAO);
+  });
+
+  await ok('registro /api/objetos: Imoveis + Resumo', async () => {
+    const r = await api.tratar(req('GET', '/api/objetos'), env);
+    const d = await r.json();
+    assert.deepStrictEqual(d.objetos.map((o) => o.nome), ['Imoveis', 'Resumo']);
+    assert.strictEqual(d.versao, '0.5.0');
+  });
+
+  await ok('Imoveis.listar público, com exemplo/tokens calculados', async () => {
+    const r = await api.tratar(req('GET', '/api/objeto/Imoveis/listar'), env);
+    const d = await r.json();
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(d.resultado[0].exemplo, true);
+    assert.strictEqual(d.resultado[0].tokens_available, 7500);
+    assert.strictEqual(d.resultado[0].progress_pct, 25);
+    assert.strictEqual(d.resultado[0].token_price, 100);
+  });
+
+  await ok('Imoveis.detalhe público; sem id 400', async () => {
+    let r = await api.tratar(req('GET', '/api/objeto/Imoveis/detalhe?id=abc'), env);
+    let d = await r.json();
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(d.resultado.investors_count, 0);
+    r = await api.tratar(req('GET', '/api/objeto/Imoveis/detalhe'), env);
+    assert.strictEqual(r.status, 400);
+  });
+
+  await ok('Resumo.geral só Admin: sem token 401, com token 200', async () => {
+    let r = await api.tratar(req('GET', '/api/objeto/Resumo/geral'), env);
+    assert.strictEqual(r.status, 401);
+    r = await api.tratar(req('GET', '/api/objeto/Resumo/geral', null, 'token-teste'), env);
+    const d = await r.json();
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(d.resultado.imoveis, 8);
+  });
+
+  await ok('dados: properties pública; users/configurar fora da porta', async () => {
+    let r = await api.tratar(req('GET', '/api/dados/properties'), env);
+    assert.strictEqual(r.status, 200);
+    r = await api.tratar(req('GET', '/api/dados/users'), env);
+    assert.strictEqual(r.status, 404);
+    r = await api.tratar(req('GET', '/api/dados/configurar'), env);
+    assert.strictEqual(r.status, 403);
+    r = await api.tratar(req('POST', '/api/dados/properties',
+      { acao: 'insert', dados: { title: 'X' } }), env);
+    assert.strictEqual(r.status, 401);
+  });
+
+  await ok('configurar: estado A–F abre sem token e sem valor', async () => {
+    const r = await api.tratar(req('GET', '/api/configurar'), env);
+    const d = await r.json();
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(d.modo, 'estado');
+    assert.strictEqual(d.chaves.length, 6);
+    assert.ok(!JSON.stringify(d).includes('enc:v1'), 'valor nunca volta');
+  });
+
+  await ok('negócio intacto: /api/properties, detalhe e auth/me 401', async () => {
+    const json = (status, corpo) => new Response(JSON.stringify(corpo),
+      { status, headers: { 'Content-Type': 'application/json' } });
+    const neg = criarNegocio({ sqlNeon: sqlFalso, json,
+      erro: (status, msg) => Object.assign(new Error(msg), { status }),
+      b64: (buf) => Buffer.from(buf).toString('base64'),
+      deB64: (s) => Uint8Array.from(Buffer.from(s, 'base64')) });
+    let url = new URL('http://x/api/properties');
+    let r = await neg.tratarNegocio(req('GET', '/api/properties'), env, url, '/api/properties');
+    let d = await r.json();
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(d[0].exemplo, true);
+    url = new URL('http://x/api/properties/abc');
+    r = await neg.tratarNegocio(req('GET', '/api/properties/abc'), env, url, '/api/properties/abc');
+    assert.strictEqual(r.status, 200);
+    url = new URL('http://x/api/auth/me');
+    r = await neg.tratarNegocio(req('GET', '/api/auth/me'), env, url, '/api/auth/me')
+      .catch((e) => ({ status: e.status }));
+    assert.strictEqual(r.status, 401);
+    url = new URL('http://x/api/nada');
+    r = await neg.tratarNegocio(req('GET', '/api/nada'), env, url, '/api/nada');
+    assert.strictEqual(r.status, 404);
+  });
+
+  console.log('\n' + passou + ' testes passaram.');
+})().catch((e) => { console.error('FALHOU:', e); process.exit(1); });

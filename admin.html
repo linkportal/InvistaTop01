@@ -125,6 +125,11 @@ input,select,textarea{font-family:inherit}
       <div class="error" id="loginError"></div>
       <button type="submit" class="btn btn-gold">Entrar</button>
     </form>
+    <div style="border-top:1px solid var(--border);margin:18px 0;padding-top:18px">
+      <div class="fg"><label>Ou entre com o token do Admin (letra A da tela Configurar)</label>
+      <input type="password" id="loginToken" autocomplete="off" placeholder="Cole o token aqui"></div>
+      <button type="button" class="btn btn-outline" style="width:100%" onclick="entrarComToken()">Entrar com token</button>
+    </div>
   </div>
 </div>
 
@@ -261,7 +266,10 @@ input,select,textarea{font-family:inherit}
     <div class="fg-row"><div class="fg"><label>Valor total (R$)</label><input id="pValue" type="number"></div><div class="fg"><label>Preço/token (R$)</label><input id="pPrice" type="number"></div></div>
     <div class="fg-row"><div class="fg"><label>Total tokens</label><input id="pTokens" type="number"></div><div class="fg"><label>Tokens vendidos</label><input id="pSold" type="number" value="0"></div></div>
     <div class="fg-row"><div class="fg"><label>Yield anual %</label><input id="pYield" type="number" step="0.1"></div><div class="fg"><label>Valorização %</label><input id="pAppr" type="number" step="0.1" value="0"></div></div>
-    <div class="fg-row"><div class="fg"><label>Prazo (meses)</label><input id="pTerm" type="number"></div><div class="fg"><label>Status</label><select id="pStatus"><option value="active">Ativo</option><option value="inactive">Inativo</option></select></div></div>
+    <div class="fg-row"><div class="fg"><label>Prazo (meses)</label><input id="pTerm" type="number" min="1" max="600"></div><div class="fg"><label>Status</label><select id="pStatus"><option value="active">Ativo (aparece no site)</option><option value="inactive">Inativo (fora do site)</option></select></div></div>
+    <div class="fg"><label>Foto do imóvel (endereço da imagem, pode deixar vazio)</label><input id="pImage" placeholder="https://..."></div>
+    <div class="fg"><label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="pExemplo" style="width:auto"> Imóvel de exemplo (fictício, só para demonstração)</label></div>
+    <div class="error" id="propError" style="user-select:text"></div>
     <div class="btn-row"><button class="btn btn-outline" onclick="closeModal('propModal')">Cancelar</button><button class="btn btn-gold" style="width:auto" onclick="saveProp()">Salvar</button></div>
   </div>
 </div>
@@ -297,10 +305,14 @@ async function api(path, opts = {}) {
 
 function toast(msg, err) {
   const t = document.getElementById('toast');
-  t.textContent = msg;
+  t.textContent = err ? msg + '  (clique para fechar)' : msg;
+  t.style.userSelect = 'text';
   t.className = 'toast show' + (err ? ' error' : '');
-  setTimeout(() => t.className = 'toast', 3000);
+  t.onclick = () => { t.className = 'toast'; };
+  if (!err) setTimeout(() => { t.className = 'toast'; }, 4000);
 }
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function openModal(id) { document.getElementById(id).classList.add('show'); }
 function closeModal(id) { document.getElementById(id).classList.remove('show'); }
@@ -343,6 +355,21 @@ document.getElementById('loginForm').addEventListener('submit', async e => {
     showLayout();
   } catch (e) { document.getElementById('loginError').textContent = e.message; }
 });
+
+async function entrarComToken() {
+  document.getElementById('loginError').textContent = '';
+  const t = document.getElementById('loginToken').value.trim();
+  if (!t) { document.getElementById('loginError').textContent = 'Cole o token do Admin (letra A da tela Configurar).'; return; }
+  try {
+    const r = await fetch(API + '/verificar', { headers: { 'Authorization': 'Bearer ' + t } });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || d.erro || 'Token não aceito');
+    token = t;
+    localStorage.setItem('adminToken', token);
+    currentUser = { name: 'Admin (token)', is_admin: 1 };
+    showLayout();
+  } catch (e) { document.getElementById('loginError').textContent = e.message; }
+}
 
 function showLayout() {
   document.getElementById('loginPage').style.display = 'none';
@@ -483,10 +510,10 @@ async function loadProps(page = 1) {
     const d = await api(`/properties?search=${search}&type=${type}&status=${status}&page=${page}&limit=10`);
     const typeLabel = { residential: 'Residencial', commercial: 'Comercial', logistics: 'Logística', premium: 'Alta renda' };
     document.getElementById('propsBody').innerHTML = d.properties.map(p => `<tr>
-      <td><strong>${p.title}</strong></td><td>${p.location}</td><td><span class="badge badge-blue">${typeLabel[p.type] || p.type}</span></td>
+      <td><strong>${esc(p.title)}</strong>${p.exemplo ? ' <span class="badge" style="background:#7c5c00;color:#ffe9a8">EXEMPLO</span>' : ''}</td><td>${esc(p.location)}</td><td><span class="badge badge-blue">${typeLabel[p.type] || esc(p.type)}</span></td>
       <td>${fmt(p.token_price)}</td><td>${p.yield_annual}%</td><td>${p.tokens_sold}/${p.total_tokens} (${p.progress_pct}%)</td>
-      <td><span class="badge ${p.status === 'active' ? 'badge-green' : 'badge-red'}">${p.status}</span></td>
-      <td class="actions-cell"><button onclick="editProp('${p.id}')">Editar</button><button onclick="deleteProp('${p.id}')">Desativar</button></td>
+      <td><span class="badge ${p.status === 'active' ? 'badge-green' : 'badge-red'}">${p.status === 'active' ? 'Ativo' : 'Inativo'}</span></td>
+      <td class="actions-cell"><button onclick="editProp('${p.id}')">Editar</button><button onclick="deleteProp('${p.id}', false)">${p.status === 'active' ? 'Desativar' : 'Reativar'}</button><button onclick="deleteProp('${p.id}', true)">Excluir</button></td>
     </tr>`).join('') || '<tr><td class="empty" colspan="8">Nenhum imóvel</td></tr>';
     renderPag('propsPag', d.pages, d.page, loadProps);
   } catch (e) { toast(e.message, true); }
@@ -507,6 +534,9 @@ function openPropModal(p) {
   document.getElementById('pAppr').value = p?.appreciation || 0;
   document.getElementById('pTerm').value = p?.term_months || '';
   document.getElementById('pStatus').value = p?.status || 'active';
+  document.getElementById('pImage').value = p?.image_url || '';
+  document.getElementById('pExemplo').checked = !!p?.exemplo;
+  document.getElementById('propError').textContent = '';
   openModal('propModal');
 }
 
@@ -515,13 +545,18 @@ async function editProp(id) {
 }
 
 async function saveProp() {
+  const erroEl = document.getElementById('propError');
+  erroEl.textContent = '';
   try {
     const id = document.getElementById('propId').value;
+    let titulo = document.getElementById('pTitle').value.trim().replace(/\s*\(exemplo\)\s*$/i, '');
+    if (document.getElementById('pExemplo').checked && titulo) titulo += ' (exemplo)';
     const body = {
-      title: document.getElementById('pTitle').value,
-      location: document.getElementById('pLocation').value,
+      title: titulo,
+      location: document.getElementById('pLocation').value.trim(),
       type: document.getElementById('pType').value,
-      description: document.getElementById('pDesc').value,
+      description: document.getElementById('pDesc').value.trim(),
+      image_url: document.getElementById('pImage').value.trim(),
       total_value: +document.getElementById('pValue').value,
       token_price: +document.getElementById('pPrice').value,
       total_tokens: +document.getElementById('pTokens').value,
@@ -531,17 +566,40 @@ async function saveProp() {
       term_months: +document.getElementById('pTerm').value,
       status: document.getElementById('pStatus').value
     };
+    const faltas = [];
+    if (body.title.length < 3) faltas.push('título');
+    if (!body.location) faltas.push('localização');
+    if (!(body.total_value > 0)) faltas.push('valor total');
+    if (!(body.token_price > 0)) faltas.push('preço/token');
+    if (!(body.total_tokens > 0)) faltas.push('total de tokens');
+    if (body.tokens_sold < 0 || body.tokens_sold > body.total_tokens) faltas.push('tokens vendidos (até o total)');
+    if (!(body.yield_annual >= 0)) faltas.push('yield anual');
+    if (!(body.term_months >= 1)) faltas.push('prazo em meses');
+    if (faltas.length) throw new Error('Confira estes campos: ' + faltas.join(', ') + '.');
     if (id) await api(`/properties/${id}`, { method: 'PUT', body: JSON.stringify(body) });
     else await api('/properties', { method: 'POST', body: JSON.stringify(body) });
     closeModal('propModal');
-    toast('Salvo com sucesso');
+    toast(id ? 'Imóvel atualizado' : 'Imóvel criado');
     loadProps();
-  } catch (e) { toast(e.message, true); }
+  } catch (e) { erroEl.textContent = e.message; toast(e.message, true); }
 }
 
-async function deleteProp(id) {
-  if (!confirm('Desativar este imóvel?')) return;
-  try { await api(`/properties/${id}`, { method: 'DELETE' }); toast('Desativado'); loadProps(); } catch (e) { toast(e.message, true); }
+async function deleteProp(id, definitivo) {
+  if (definitivo) {
+    if (!confirm('Excluir este imóvel DE VEZ? Ele some do Admin e do site. Se tiver investimentos, a exclusão é recusada e você pode só desativar.')) return;
+    try {
+      const r = await api(`/properties/${id}?definitivo=1`, { method: 'DELETE' });
+      toast(r.message || 'Excluído'); loadProps();
+    } catch (e) { toast(e.message, true); }
+    return;
+  }
+  try {
+    const p = await api(`/properties/${id}`);
+    const novo = p.status === 'active' ? 'inactive' : 'active';
+    if (!confirm(novo === 'inactive' ? 'Desativar este imóvel? Ele sai do site, mas continua aqui no Admin.' : 'Reativar este imóvel? Ele volta para o site.')) return;
+    await api(`/properties/${id}`, { method: 'PUT', body: JSON.stringify({ status: novo }) });
+    toast(novo === 'inactive' ? 'Desativado' : 'Reativado'); loadProps();
+  } catch (e) { toast(e.message, true); }
 }
 
 // INVESTMENTS
@@ -680,11 +738,9 @@ function renderPag(id, pages, current, fn) {
 
 // INIT
 if (token) {
-  fetch(API_BASE + '/auth/me', { headers: { 'Authorization': 'Bearer ' + token } })
-    .then(r => r.json()).then(d => {
-      if (d.is_admin) { currentUser = d; showLayout(); }
-      else logout();
-    }).catch(() => logout());
+  fetch(API + '/verificar', { headers: { 'Authorization': 'Bearer ' + token } })
+    .then(r => { if (r.ok) showLayout(); else logout(); })
+    .catch(() => logout());
 }
 </script>
 </body>

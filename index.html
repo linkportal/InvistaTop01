@@ -797,7 +797,7 @@ function renderProperties() {
     const typeLabel = { residential: 'Residencial', commercial: 'Comercial', logistics: 'Logística', premium: 'Alta renda' };
     const img = getPropImage(p, i);
     return `<div class="card reveal">
-      <div class="card-img"><div class="ph" style="background:url('${img}') center/cover no-repeat"></div><span class="card-tag">${typeLabel[p.type] || p.type}</span><div class="card-fav" onclick="event.stopPropagation();this.textContent=this.textContent==='♥'?'♡':'♥'">♡</div></div>
+      <div class="card-img"><div class="ph" style="background:url('${img}') center/cover no-repeat"></div><span class="card-tag">${typeLabel[p.type] || p.type}</span>${p.exemplo ? '<span class="card-tag" style="left:auto;right:52px;background:#7c5c00;color:#ffe9a8">EXEMPLO</span>' : ''}<div class="card-fav" onclick="event.stopPropagation();this.textContent=this.textContent==='♥'?'♡':'♥'">♡</div></div>
       <div class="card-body">
         <div class="card-loc">📍 ${p.location}</div>
         <div class="card-title">${p.title}</div>
