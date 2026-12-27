@@ -111,6 +111,10 @@ input,select,textarea{font-family:inherit}
 .withdraw-card .info .detail{font-size:12px;color:var(--gray);margin-top:2px}
 .withdraw-card .amount{font-size:18px;font-weight:700;color:var(--red);margin:0 20px}
 .withdraw-card .actions{display:flex;gap:6px}
+
+.olho-wrap{position:relative;display:block}
+.olho-wrap input{width:100%;padding-right:42px;box-sizing:border-box}
+.olho-btn{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;font-size:16px;padding:4px;line-height:1}
 </style>
 </head>
 <body>
@@ -129,6 +133,10 @@ input,select,textarea{font-family:inherit}
       <div class="fg"><label>Ou entre com o token do Admin (letra A da tela Configurar)</label>
       <input type="password" id="loginToken" autocomplete="off" placeholder="Cole o token aqui"></div>
       <button type="button" class="btn btn-outline" style="width:100%" onclick="entrarComToken()">Entrar com token</button>
+    </div>
+    <div id="acessoDiretoBox" style="display:none;border-top:1px dashed var(--gold);margin-top:18px;padding-top:18px">
+      <button type="button" class="btn btn-gold" style="width:100%" onclick="entrarDireto()">⚡ Acesso direto (desenvolvimento, sem senha)</button>
+      <p style="font-size:12px;color:var(--gray);margin-top:8px">Só enquanto está em desenvolvimento. Quando ligar o interruptor “desenvolvimento acabou / produção” nas Configurações do Admin, este botão some e volta a exigir token/senha.</p>
     </div>
   </div>
 </div>
@@ -222,6 +230,14 @@ input,select,textarea{font-family:inherit}
     <!-- SETTINGS -->
     <div class="page" id="page-settings">
       <div class="page-header"><h2>Configurações</h2></div>
+      <div class="setting-group" style="border:1px solid var(--gold)">
+        <h3>Desenvolvimento acabou / produção</h3>
+        <div class="setting-row"><label id="modoLabel">Carregando o modo atual…</label>
+        <label style="display:flex;gap:8px;align-items:center;cursor:pointer">
+          <input type="checkbox" id="modoProducao" style="width:auto" onchange="mudarModo(this.checked)">
+          Produção ligada (sem acesso direto, exige token/senha)</label></div>
+        <p style="font-size:12px;color:var(--gray)">Desligado = desenvolvimento, com botão de acesso direto sem senha na tela de entrada. Ligado = produção: o botão some e só entra com token do Admin ou email e senha. Só quem entrou com o token mexe neste interruptor.</p>
+      </div>
       <div class="setting-group">
         <h3>Plataforma</h3>
         <div class="setting-row"><label>Nome da plataforma</label><input id="sPlatformName" value="InvistaTop"></div>
@@ -297,6 +313,7 @@ function fmtShort(n) {
 async function api(path, opts = {}) {
   const headers = { 'Content-Type': 'application/json' };
   if (token) headers['Authorization'] = 'Bearer ' + token;
+  else if (localStorage.getItem('acessoDireto') === '1') headers['X-Acesso-Direto'] = '1';
   const res = await fetch(API + path, { ...opts, headers: { ...headers, ...opts.headers } });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Erro');
@@ -350,7 +367,7 @@ document.getElementById('loginForm').addEventListener('submit', async e => {
     if (data.error) throw new Error(data.error);
     if (!data.user.is_admin) throw new Error('Acesso restrito a administradores');
     token = data.token;
-    localStorage.setItem('adminToken', token);
+    localStorage.setItem('adminToken', token); localStorage.removeItem('acessoDireto');
     currentUser = data.user;
     showLayout();
   } catch (e) { document.getElementById('loginError').textContent = e.message; }
@@ -365,10 +382,62 @@ async function entrarComToken() {
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || d.erro || 'Token não aceito');
     token = t;
-    localStorage.setItem('adminToken', token);
+    localStorage.setItem('adminToken', token); localStorage.removeItem('acessoDireto');
     currentUser = { name: 'Admin (token)', is_admin: 1 };
     showLayout();
   } catch (e) { document.getElementById('loginError').textContent = e.message; }
+}
+
+
+// Olhinho mostrar/ocultar em todo campo de senha (padrao Renato).
+function ligarOlhinhos(raiz) {
+  (raiz || document).querySelectorAll('input[type="password"]:not([data-olho])').forEach((inp) => {
+    inp.dataset.olho = '1';
+    const wrap = document.createElement('span'); wrap.className = 'olho-wrap';
+    inp.parentNode.insertBefore(wrap, inp); wrap.appendChild(inp);
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'olho-btn'; btn.textContent = '👁';
+    btn.title = 'Mostrar/ocultar'; btn.setAttribute('aria-label', 'Mostrar ou ocultar a senha');
+    btn.onclick = () => { inp.type = inp.type === 'password' ? 'text' : 'password';
+      btn.textContent = inp.type === 'password' ? '👁' : '🙈'; inp.focus(); };
+    wrap.appendChild(btn);
+  });
+}
+
+async function mostrarBotaoDireto() {
+  try {
+    const d = await fetch(API + '/modo').then(r => r.json());
+    document.getElementById('acessoDiretoBox').style.display = d.acesso_direto ? '' : 'none';
+    return d;
+  } catch { return null; }
+}
+async function entrarDireto() {
+  document.getElementById('loginError').textContent = '';
+  try {
+    const r = await fetch(API + '/acesso-direto', { method: 'POST' });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || d.erro || 'Acesso direto desligado');
+    token = null; localStorage.removeItem('adminToken');
+    localStorage.setItem('acessoDireto', '1');
+    currentUser = { name: 'Admin (acesso direto)', is_admin: 1 };
+    showLayout();
+  } catch (e) { document.getElementById('loginError').textContent = e.message; mostrarBotaoDireto(); }
+}
+async function carregarModo() {
+  try {
+    const d = await fetch(API + '/modo').then(r => r.json());
+    document.getElementById('modoProducao').checked = !!d.producao;
+    document.getElementById('modoLabel').textContent = d.producao
+      ? 'Agora: PRODUÇÃO (exige token/senha)' : 'Agora: DESENVOLVIMENTO (acesso direto ligado)';
+  } catch {}
+}
+async function mudarModo(producao) {
+  if (producao && !confirm('Ligar a produção? O botão de acesso direto some e o Admin passa a exigir token/senha.')) { carregarModo(); return; }
+  try {
+    const r = await api('/modo', { method: 'PUT', body: JSON.stringify({ producao }) });
+    toast(r.message || 'Modo atualizado');
+  } catch (e) { toast(e.message, true); }
+  carregarModo(); mostrarBotaoDireto();
 }
 
 function showLayout() {
@@ -381,6 +450,8 @@ function showLayout() {
 function logout() {
   token = null;
   localStorage.removeItem('adminToken');
+  localStorage.removeItem('acessoDireto');
+  mostrarBotaoDireto();
   document.getElementById('loginPage').style.display = '';
   document.getElementById('layout').classList.remove('show');
 }
@@ -693,6 +764,7 @@ async function rejectWithdrawal(id) {
 
 // SETTINGS
 async function loadSettings() {
+  carregarModo();
   try {
     const s = await api('/settings');
     document.getElementById('sPlatformName').value = s.platform_name || 'InvistaTop';
@@ -737,8 +809,14 @@ function renderPag(id, pages, current, fn) {
 }
 
 // INIT
+ligarOlhinhos();
+mostrarBotaoDireto();
 if (token) {
   fetch(API + '/verificar', { headers: { 'Authorization': 'Bearer ' + token } })
+    .then(r => { if (r.ok) showLayout(); else logout(); })
+    .catch(() => logout());
+} else if (localStorage.getItem('acessoDireto') === '1') {
+  fetch(API + '/verificar', { headers: { 'X-Acesso-Direto': '1' } })
     .then(r => { if (r.ok) showLayout(); else logout(); })
     .catch(() => logout());
 }

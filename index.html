@@ -259,6 +259,10 @@ footer{background:var(--navy-800);padding:70px 0 30px;border-top:1px solid rgba(
   .nav-cta .btn{padding:10px 18px;font-size:13px}
   .dash-panel{width:100%}
 }
+
+.olho-wrap{position:relative;display:block}
+.olho-wrap input{width:100%;padding-right:42px;box-sizing:border-box}
+.olho-btn{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;font-size:16px;padding:4px;line-height:1}
 </style>
 </head>
 <body>
@@ -1135,6 +1139,22 @@ async function deploySite() {
 // INIT
 loadUser();
 loadProperties();
+
+// Olhinho mostrar/ocultar em todo campo de senha (padrao Renato).
+function ligarOlhinhos(raiz) {
+  (raiz || document).querySelectorAll('input[type="password"]:not([data-olho])').forEach((inp) => {
+    inp.dataset.olho = '1';
+    const wrap = document.createElement('span'); wrap.className = 'olho-wrap';
+    inp.parentNode.insertBefore(wrap, inp); wrap.appendChild(inp);
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'olho-btn'; btn.textContent = '👁';
+    btn.title = 'Mostrar/ocultar'; btn.setAttribute('aria-label', 'Mostrar ou ocultar a senha');
+    btn.onclick = () => { inp.type = inp.type === 'password' ? 'text' : 'password';
+      btn.textContent = inp.type === 'password' ? '👁' : '🙈'; inp.focus(); };
+    wrap.appendChild(btn);
+  });
+}
+ligarOlhinhos();
 </script>
 </body>
 </html>

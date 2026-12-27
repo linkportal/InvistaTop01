@@ -18,7 +18,7 @@ function criarNegocio(deps) {
   // Senha de usuario: PBKDF2 (WebCrypto). Token de sessao: HMAC-SHA256
   // com chave derivada do ADMIN_TOKEN (ou da DATABASE_URL) do secret —
   // nenhum segredo no codigo.
-  const VERSAO = '0.6.0';
+  const VERSAO = '0.7.0';
   const num = (v) => (v === null || v === undefined ? v : Number(v));
   function resp(status, corpo) {
     const c = corpo && corpo.erro && !corpo.error ? { ...corpo, error: corpo.erro } : corpo;
@@ -77,11 +77,28 @@ function criarNegocio(deps) {
     if (!user) throw erro(401, 'Usuário não encontrado');
     return user;
   }
+  // Modo producao (interruptor do Admin, guardado na tabela settings):
+  // em desenvolvimento existe o botao de acesso direto sem senha; ao
+  // ligar "desenvolvimento acabou / producao", o acesso direto some e
+  // volta a exigir token/senha. So quem entra com o token do Admin (ou
+  // usuario admin) mexe no interruptor, nos usuarios e nas configuracoes;
+  // a tela Configurar (chaves) nunca aceita acesso direto.
+  async function modoProducao(env) {
+    await q(env, 'create table if not exists settings (key text primary key, value text)', []);
+    const r = await um(env, "select value from settings where key = 'modo_producao'", []);
+    return !!(r && r.value === '1');
+  }
   async function exigirAdmin(req, env) {
-    if (env.ADMIN_TOKEN && bearer(req) === env.ADMIN_TOKEN) return { id: 'admin-token', is_admin: 1 };
+    if (env.ADMIN_TOKEN && bearer(req) === env.ADMIN_TOKEN)
+      return { id: 'admin-token', is_admin: 1, via: 'token' };
+    if (req.headers.get('x-acesso-direto') === '1') {
+      if (await modoProducao(env))
+        throw erro(403, 'Produção ligada: o acesso direto acabou, entre com o token do Admin ou email e senha.');
+      return { id: 'acesso-direto', is_admin: 1, via: 'direto' };
+    }
     const user = await usuarioLogado(req, env);
     if (!user.is_admin) throw erro(403, 'Acesso negado');
-    return user;
+    return { ...user, via: 'usuario' };
   }
   const publicoUser = (u) => ({ id: u.id, name: u.name, email: u.email, phone: u.phone || '',
     balance: num(u.balance), is_admin: u.is_admin, status: u.status,
@@ -405,14 +422,41 @@ function criarNegocio(deps) {
       return resp(501, { erro: 'Deploy agora é pelo GitHub/Cloudflare (push publica o site); esta rota não executa comandos na máquina.' });
     }
 
+    // ---- modo desenvolvimento/producao ----
+    if (rota === 'admin/modo' && metodo === 'GET') {
+      const producao = await modoProducao(env);
+      return resp(200, { producao, acesso_direto: !producao, versao: VERSAO });
+    }
+    if (rota === 'admin/acesso-direto' && metodo === 'POST') {
+      if (await modoProducao(env))
+        return resp(403, { erro: 'Produção ligada: o acesso direto acabou, entre com o token do Admin ou email e senha.' });
+      return resp(200, { ok: true, via: 'direto', versao: VERSAO });
+    }
+
     // ---- admin ----
     if (seg[1] === 'admin') {
-      await exigirAdmin(req, env);
+      const quem = await exigirAdmin(req, env);
       const sub = seg.slice(2).join('/');
       const subId = seg[3] ? decodeURIComponent(seg[3]) : null;
       const { page, limit, offset } = paginacao(url);
       if (sub === 'verificar' && metodo === 'GET')
-        return resp(200, { ok: true, admin: true, versao: VERSAO });
+        return resp(200, { ok: true, admin: true, via: quem.via,
+          producao: await modoProducao(env), versao: VERSAO });
+      if (sub === 'modo' && metodo === 'PUT') {
+        if (quem.via === 'direto')
+          return resp(403, { erro: 'Para mexer no interruptor de produção, entre com o token do Admin (letra A da tela Configurar).' });
+        const producao = !!(corpo && corpo.producao);
+        await q(env, `insert into settings (key,value) values ('modo_producao',$1)
+          on conflict (key) do update set value = excluded.value`,
+          [producao ? '1' : '0']);
+        return resp(200, { ok: true, producao, acesso_direto: !producao,
+          message: producao
+            ? 'Produção ligada: acesso direto desligado, agora exige token/senha.'
+            : 'Desenvolvimento: botão de acesso direto ligado de novo.' });
+      }
+      if (quem.via === 'direto' && metodo !== 'GET' &&
+          (seg[2] === 'users' || sub === 'settings'))
+        return resp(403, { erro: 'No acesso direto (desenvolvimento) não dá para mexer em usuários nem configurações. Entre com o token do Admin.' });
       if (sub === 'dashboard' && metodo === 'GET') {
         const t = async (sql) => num((await um(env, sql)).t);
         return resp(200, {

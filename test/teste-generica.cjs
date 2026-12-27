@@ -50,14 +50,14 @@ const req = (metodo, caminho, corpo, token) => new Request(
     tabelas: ['properties'], publicas: ['properties'],
     objetos, sqlImpl: sqlFalso, lojaConfigurar: loja });
 
-  await ok('versão única 0.6.0 (gerador = negócio)', () => {
+  await ok('versão única 0.7.0 (gerador = negócio)', () => {
     const json = (status, corpo) => new Response(JSON.stringify(corpo),
       { status, headers: { 'Content-Type': 'application/json' } });
     const neg = criarNegocio({ sqlNeon: sqlFalso, json,
       erro: (status, msg) => Object.assign(new Error(msg), { status }),
       b64: (buf) => Buffer.from(buf).toString('base64'),
       deB64: (s) => Uint8Array.from(Buffer.from(s, 'base64')) });
-    assert.strictEqual(VERSAO, '0.6.0');
+    assert.strictEqual(VERSAO, '0.7.0');
     assert.strictEqual(neg.VERSAO, VERSAO);
   });
 
@@ -65,7 +65,7 @@ const req = (metodo, caminho, corpo, token) => new Request(
     const r = await api.tratar(req('GET', '/api/objetos'), env);
     const d = await r.json();
     assert.deepStrictEqual(d.objetos.map((o) => o.nome), ['Imoveis', 'Resumo']);
-    assert.strictEqual(d.versao, '0.6.0');
+    assert.strictEqual(d.versao, '0.7.0');
   });
 
   await ok('Imoveis.listar público, com exemplo/tokens calculados', async () => {
@@ -168,6 +168,8 @@ const req = (metodo, caminho, corpo, token) => new Request(
       if (q.startsWith('delete from properties')) {
         props.delete(params[0]); return [];
       }
+      if (q.startsWith('create table if not exists settings')) return [];
+      if (q.includes("from settings where key = 'modo_producao'")) return [];
       if (q.includes('from users')) return [];
       throw new Error('SQL inesperado no CRUD: ' + query);
     };
@@ -208,7 +210,7 @@ const req = (metodo, caminho, corpo, token) => new Request(
       { yield_annual: 11 }, 'token-teste');
     assert.strictEqual(r.status, 200); assert.strictEqual(r.d.yield_annual, 11);
     r = await chamar('GET', '/api/admin/verificar', null, 'token-teste');
-    assert.strictEqual(r.status, 200); assert.strictEqual(r.d.versao, '0.6.0');
+    assert.strictEqual(r.status, 200); assert.strictEqual(r.d.versao, '0.7.0');
     r = await chamar('DELETE',
       '/api/admin/properties/' + id + '?definitivo=1', null, 'token-teste');
     assert.strictEqual(r.status, 200); assert.strictEqual(r.d.excluido, true);
@@ -216,6 +218,62 @@ const req = (metodo, caminho, corpo, token) => new Request(
     r = await chamar('DELETE',
       '/api/admin/properties/' + id + '?definitivo=1', null, 'token-teste');
     assert.strictEqual(r.status, 404);
+  });
+
+
+  await ok('modo dev/produção: acesso direto, interruptor só com token', async () => {
+    const settings = new Map();
+    const sqlModo = async (env2, query, params) => {
+      const q = query.toLowerCase();
+      if (q.startsWith('create table if not exists settings')) return [];
+      if (q.includes("from settings where key = 'modo_producao'"))
+        return settings.has('modo_producao')
+          ? [{ value: settings.get('modo_producao') }] : [];
+      if (q.startsWith('insert into settings')) {
+        settings.set('modo_producao', params[0]); return [];
+      }
+      if (q.includes('from users')) return [];
+      throw new Error('SQL inesperado no modo: ' + query);
+    };
+    const json = (status, corpo) => new Response(JSON.stringify(corpo),
+      { status, headers: { 'Content-Type': 'application/json' } });
+    const neg = criarNegocio({ sqlNeon: sqlModo, json,
+      erro: (status, msg) => Object.assign(new Error(msg), { status }),
+      b64: (buf) => Buffer.from(buf).toString('base64'),
+      deB64: (s) => Uint8Array.from(Buffer.from(s, 'base64')) });
+    const envAdmin = { DATABASE_URL: env.DATABASE_URL, ADMIN_TOKEN: 'token-teste' };
+    const chamar = async (metodo, caminho, corpo, cab) => {
+      const r = await neg.tratarNegocio(
+        new Request('http://x' + caminho, { method: metodo,
+          headers: { 'Content-Type': 'application/json', ...(cab || {}) },
+          body: corpo ? JSON.stringify(corpo) : undefined }),
+        envAdmin, new URL('http://x' + caminho), caminho.split('?')[0])
+        .catch((e) => ({ status: e.status, json: async () => ({ erro: e.message }) }));
+      return { status: r.status, d: await r.json() };
+    };
+    const direto = { 'X-Acesso-Direto': '1' };
+    const comToken = { Authorization: 'Bearer token-teste' };
+    let r = await chamar('GET', '/api/admin/modo');
+    assert.strictEqual(r.d.acesso_direto, true, 'dev: direto ligado');
+    r = await chamar('POST', '/api/admin/acesso-direto');
+    assert.strictEqual(r.status, 200);
+    r = await chamar('GET', '/api/admin/verificar', null, direto);
+    assert.strictEqual(r.status, 200); assert.strictEqual(r.d.via, 'direto');
+    r = await chamar('PUT', '/api/admin/modo', { producao: true }, direto);
+    assert.strictEqual(r.status, 403, 'direto não mexe no interruptor');
+    r = await chamar('POST', '/api/admin/users',
+      { name: 'X', email: 'x@x', password: '123456' }, direto);
+    assert.strictEqual(r.status, 403, 'direto não cria usuário');
+    r = await chamar('PUT', '/api/admin/modo', { producao: true }, comToken);
+    assert.strictEqual(r.status, 200); assert.strictEqual(r.d.producao, true);
+    r = await chamar('POST', '/api/admin/acesso-direto');
+    assert.strictEqual(r.status, 403, 'produção: direto acabou');
+    r = await chamar('GET', '/api/admin/verificar', null, direto);
+    assert.strictEqual(r.status, 403);
+    r = await chamar('GET', '/api/admin/verificar', null, comToken);
+    assert.strictEqual(r.status, 200, 'token continua entrando');
+    r = await chamar('PUT', '/api/admin/modo', { producao: false }, comToken);
+    assert.strictEqual(r.d.acesso_direto, true, 'voltou p/ dev');
   });
 
   console.log('\n' + passou + ' testes passaram.');
