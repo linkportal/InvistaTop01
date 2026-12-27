@@ -1,4 +1,5 @@
-// Testes da migração p/ API genérica (v0.5.0): objetos Imoveis/Resumo,
+// Testes da migração p/ API genérica (v0.5.0) + CRUD de imóveis
+// do Admin (v0.6.0): objetos Imoveis/Resumo,
 // dados só properties, configurar A–F sem valor e rotas de negócio
 // intactas (/api/properties, detalhe, auth). SQL/loja falsos —
 // nenhum banco/Worker real é tocado.
@@ -49,14 +50,14 @@ const req = (metodo, caminho, corpo, token) => new Request(
     tabelas: ['properties'], publicas: ['properties'],
     objetos, sqlImpl: sqlFalso, lojaConfigurar: loja });
 
-  await ok('versão única 0.5.0 (gerador = negócio)', () => {
+  await ok('versão única 0.6.0 (gerador = negócio)', () => {
     const json = (status, corpo) => new Response(JSON.stringify(corpo),
       { status, headers: { 'Content-Type': 'application/json' } });
     const neg = criarNegocio({ sqlNeon: sqlFalso, json,
       erro: (status, msg) => Object.assign(new Error(msg), { status }),
       b64: (buf) => Buffer.from(buf).toString('base64'),
       deB64: (s) => Uint8Array.from(Buffer.from(s, 'base64')) });
-    assert.strictEqual(VERSAO, '0.5.0');
+    assert.strictEqual(VERSAO, '0.6.0');
     assert.strictEqual(neg.VERSAO, VERSAO);
   });
 
@@ -64,7 +65,7 @@ const req = (metodo, caminho, corpo, token) => new Request(
     const r = await api.tratar(req('GET', '/api/objetos'), env);
     const d = await r.json();
     assert.deepStrictEqual(d.objetos.map((o) => o.nome), ['Imoveis', 'Resumo']);
-    assert.strictEqual(d.versao, '0.5.0');
+    assert.strictEqual(d.versao, '0.6.0');
   });
 
   await ok('Imoveis.listar público, com exemplo/tokens calculados', async () => {
@@ -137,6 +138,83 @@ const req = (metodo, caminho, corpo, token) => new Request(
     assert.strictEqual(r.status, 401);
     url = new URL('http://x/api/nada');
     r = await neg.tratarNegocio(req('GET', '/api/nada'), env, url, '/api/nada');
+    assert.strictEqual(r.status, 404);
+  });
+
+
+  await ok('CRUD imóveis Admin: criar/editar/excluir, validação, token', async () => {
+    const props = new Map();
+    const sqlCrud = async (env2, query, params) => {
+      const q = query.toLowerCase();
+      if (q.startsWith('insert into properties')) {
+        const cols = ['id','title','location','type','description','image_url',
+          'total_value','token_price','total_tokens','tokens_sold',
+          'yield_annual','appreciation','term_months','status'];
+        const p = {}; cols.forEach((c, i) => { p[c] = params[i]; });
+        props.set(p.id, p); return [];
+      }
+      if (q.startsWith('select') && q.includes('from properties where id')) {
+        const p = props.get(params[0]); return p ? [p] : [];
+      }
+      if (q.startsWith('update properties set title')) {
+        const p = props.get(params[13]); if (!p) return [];
+        const cols = ['title','location','type','description','image_url',
+          'total_value','token_price','total_tokens','tokens_sold',
+          'yield_annual','appreciation','term_months','status'];
+        cols.forEach((c, i) => { p[c] = params[i]; }); return [p];
+      }
+      if (q.includes('as investimentos'))
+        return [{ investimentos: 0, dividendos: 0 }];
+      if (q.startsWith('delete from properties')) {
+        props.delete(params[0]); return [];
+      }
+      if (q.includes('from users')) return [];
+      throw new Error('SQL inesperado no CRUD: ' + query);
+    };
+    const json = (status, corpo) => new Response(JSON.stringify(corpo),
+      { status, headers: { 'Content-Type': 'application/json' } });
+    const neg = criarNegocio({ sqlNeon: sqlCrud, json,
+      erro: (status, msg) => Object.assign(new Error(msg), { status }),
+      b64: (buf) => Buffer.from(buf).toString('base64'),
+      deB64: (s) => Uint8Array.from(Buffer.from(s, 'base64')) });
+    const envAdmin = { DATABASE_URL: env.DATABASE_URL, ADMIN_TOKEN: 'token-teste' };
+    const chamar = async (metodo, caminho, corpo, token) => {
+      const r = await neg.tratarNegocio(
+        new Request('http://x' + caminho, { method: metodo,
+          headers: { 'Content-Type': 'application/json',
+            ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+          body: corpo ? JSON.stringify(corpo) : undefined }),
+        envAdmin, new URL('http://x' + caminho), caminho.split('?')[0])
+        .catch((e) => ({ status: e.status, json: async () => ({ erro: e.message }) }));
+      return { status: r.status, d: await r.json() };
+    };
+    const bom = { title: 'Imóvel Teste (exemplo)', location: 'São Paulo, SP',
+      type: 'residential', description: 'teste', image_url: '',
+      total_value: 1000000, token_price: 1000, total_tokens: 1000,
+      tokens_sold: 0, yield_annual: 10, appreciation: 5, term_months: 36,
+      status: 'active' };
+    let r = await chamar('POST', '/api/admin/properties', bom);
+    assert.strictEqual(r.status, 401, 'sem token não cria');
+    r = await chamar('POST', '/api/admin/properties',
+      { ...bom, total_value: -5, type: 'x' }, 'token-teste');
+    assert.strictEqual(r.status, 400, 'inválido recusado');
+    r = await chamar('POST', '/api/admin/properties', bom, 'token-teste');
+    assert.strictEqual(r.status, 201); assert.strictEqual(r.d.exemplo, true);
+    const id = r.d.id;
+    r = await chamar('PUT', '/api/admin/properties/' + id,
+      { tokens_sold: 99999 }, 'token-teste');
+    assert.strictEqual(r.status, 400, 'vendidos > total recusado');
+    r = await chamar('PUT', '/api/admin/properties/' + id,
+      { yield_annual: 11 }, 'token-teste');
+    assert.strictEqual(r.status, 200); assert.strictEqual(r.d.yield_annual, 11);
+    r = await chamar('GET', '/api/admin/verificar', null, 'token-teste');
+    assert.strictEqual(r.status, 200); assert.strictEqual(r.d.versao, '0.6.0');
+    r = await chamar('DELETE',
+      '/api/admin/properties/' + id + '?definitivo=1', null, 'token-teste');
+    assert.strictEqual(r.status, 200); assert.strictEqual(r.d.excluido, true);
+    assert.strictEqual(props.size, 0, 'sem lixo');
+    r = await chamar('DELETE',
+      '/api/admin/properties/' + id + '?definitivo=1', null, 'token-teste');
     assert.strictEqual(r.status, 404);
   });
 

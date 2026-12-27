@@ -10,7 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 
-const VERSAO = '0.5.0';
+const VERSAO = '0.6.0';
 const RAIZ = path.join(__dirname, '..', '..');
 
 function embutir(arquivo, nome, retorno) {

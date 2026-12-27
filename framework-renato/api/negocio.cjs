@@ -18,7 +18,7 @@ function criarNegocio(deps) {
   // Senha de usuario: PBKDF2 (WebCrypto). Token de sessao: HMAC-SHA256
   // com chave derivada do ADMIN_TOKEN (ou da DATABASE_URL) do secret —
   // nenhum segredo no codigo.
-  const VERSAO = '0.5.0';
+  const VERSAO = '0.6.0';
   const num = (v) => (v === null || v === undefined ? v : Number(v));
   function resp(status, corpo) {
     const c = corpo && corpo.erro && !corpo.error ? { ...corpo, error: corpo.erro } : corpo;

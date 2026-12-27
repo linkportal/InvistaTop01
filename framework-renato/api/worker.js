@@ -1,4 +1,4 @@
-// invistatop01 0.5.0 — site InvistaTop + API genérica (framework-renato) + negócio, no MESMO Worker (sem -api).
+// invistatop01 0.6.0 — site InvistaTop + API genérica (framework-renato) + negócio, no MESMO Worker (sem -api).
 // Gerado por framework-renato/api/gerar-worker.cjs. Não edite aqui:
 // edite negocio.cjs/objetos.cjs/páginas e gere de novo.
 // Secrets: DATABASE_URL e ADMIN_TOKEN (Aplicar nas plataformas).
@@ -833,7 +833,7 @@ function criarNegocio(deps) {
   // Senha de usuario: PBKDF2 (WebCrypto). Token de sessao: HMAC-SHA256
   // com chave derivada do ADMIN_TOKEN (ou da DATABASE_URL) do secret —
   // nenhum segredo no codigo.
-  const VERSAO = '0.5.0';
+  const VERSAO = '0.6.0';
   const num = (v) => (v === null || v === undefined ? v : Number(v));
   function resp(status, corpo) {
     const c = corpo && corpo.erro && !corpo.error ? { ...corpo, error: corpo.erro } : corpo;
