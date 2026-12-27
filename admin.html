@@ -156,6 +156,7 @@ input,select,textarea{font-family:inherit}
       <a href="#" data-page="withdrawals"><span class="icon">🏦</span> Saques <span id="pendingBadge" style="display:none;background:var(--red);color:#fff;border-radius:50px;padding:2px 7px;font-size:10px;margin-left:auto"></span></a>
       <div class="section-label">Sistema</div>
       <a href="#" data-page="settings"><span class="icon">⚙️</span> Configurações</a>
+      <a href="#" data-page="backup"><span class="icon">💾</span> Backup</a>
     </nav>
     <button class="logout" onclick="logout()">← Sair</button>
   </aside>
@@ -252,6 +253,26 @@ input,select,textarea{font-family:inherit}
         <div class="setting-row"><label>Taxa plataforma (%)</label><input id="sPlatformFee" type="number" step="0.1" value="2.5"></div>
       </div>
       <button class="btn btn-gold" style="width:auto" onclick="saveSettings()">Salvar configurações</button>
+    </div>
+
+    <!-- BACKUP -->
+    <div class="page" id="page-backup">
+      <div class="page-header"><h2>Backup</h2></div>
+      <div class="setting-group" id="backupBox">
+        <h3>Banco de dados + código</h3>
+        <p id="backupTexto" style="font-size:13px;color:var(--gray)">Conferindo o último backup…</p>
+        <p style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
+          <button class="btn btn-gold" style="width:auto" onclick="baixarBackup()">Baixar backup do banco (.json)</button>
+          <a href="https://github.com/linkportal/InvistaTop01/archive/refs/heads/main.zip"><button class="btn btn-outline" type="button">Baixar código (.zip)</button></a>
+        </p>
+        <p style="margin-top:16px;font-size:13px;color:var(--gray)">Restaurar backup (.json) — entra por id, sem apagar nada; senhas não voltam:</p>
+        <p style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+          <input id="backupArquivo" type="file" accept=".json,application/json">
+          <button class="btn btn-outline" type="button" onclick="restaurarBackup()">Restaurar</button>
+        </p>
+        <p id="backupContagens" style="font-size:12px;color:var(--gray);margin-top:12px"></p>
+        <p style="font-size:12px;color:var(--gray)">Exporta todas as tabelas de dados, menos a Configurar (chaves A–F) e senhas/credenciais. Guarde o arquivo na pasta de backup da sua máquina (letra F). Em desenvolvimento entra com o acesso direto; em produção, com token/senha de Admin.</p>
+      </div>
     </div>
 
   </main>
@@ -354,6 +375,7 @@ function loadPage(page) {
   else if (page === 'transactions') loadTx();
   else if (page === 'withdrawals') loadWithdrawals();
   else if (page === 'settings') loadSettings();
+  else if (page === 'backup') loadBackup();
 }
 
 document.getElementById('loginForm').addEventListener('submit', async e => {
@@ -790,6 +812,67 @@ async function saveSettings() {
     };
     await api('/settings', { method: 'PUT', body: JSON.stringify(settings) });
     toast('Configurações salvas');
+  } catch (e) { toast(e.message, true); }
+}
+
+// BACKUP (padrao Motos03)
+async function chamarBackup(corpo) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers['Authorization'] = 'Bearer ' + token;
+  else if (localStorage.getItem('acessoDireto') === '1') headers['X-Acesso-Direto'] = '1';
+  const res = await fetch(API_BASE + '/backup', { method: 'POST', headers,
+    body: JSON.stringify(corpo) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.erro || data.error || ('HTTP ' + res.status));
+  return data;
+}
+async function loadBackup() {
+  try {
+    const d = await chamarBackup({ action: 'status' });
+    const quando = d.ultimo_backup
+      ? new Date(d.ultimo_backup.at).toLocaleString('pt-BR') + ' (' +
+        d.ultimo_backup.rows + ' registros, ' + d.ultimo_backup.tables + ' tabelas)'
+      : 'nenhum ainda';
+    document.getElementById('backupTexto').innerHTML =
+      '<b>Último backup:</b> ' + esc(quando) + (d.vencido
+        ? ' — <b style="color:var(--red)">vencido (passou de 7 dias ou nunca foi feito): baixe um novo.</b>'
+        : ' — em dia.');
+    document.getElementById('backupContagens').textContent =
+      d.tables.map(t => t.table + ': ' + t.count).join(' · ') +
+      ' — total ' + d.total_rows + ' registros em ' + d.total_tables +
+      ' tabelas (configurar e senhas fora).';
+  } catch (e) {
+    document.getElementById('backupTexto').textContent = 'Backup: ' + e.message;
+  }
+}
+async function baixarBackup() {
+  try {
+    const d = await chamarBackup({ action: 'export' });
+    const blob = new Blob([JSON.stringify(d.payload, null, 2)],
+      { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'invistatop01-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+    a.click();
+    URL.revokeObjectURL(a.href);
+    toast('Backup baixado: ' + d.total_rows + ' registros em ' +
+      d.total_tables + ' tabelas. Guarde na pasta da letra F.');
+    loadBackup();
+  } catch (e) { toast(e.message, true); }
+}
+async function restaurarBackup() {
+  const arquivo = document.getElementById('backupArquivo').files[0];
+  if (!arquivo) return toast('Escolha o arquivo .json do backup antes de restaurar.', true);
+  if (!confirm('Restaurar este backup? Entra por id e atualiza os registros do arquivo, sem apagar nada. Senhas não voltam.')) return;
+  try {
+    const payload = JSON.parse(await arquivo.text());
+    const d = await chamarBackup({ action: 'import', payload });
+    const resumo = Object.entries(d.results).map(([t, r]) =>
+      t + ': +' + r.inserted + ' novos, ' + r.updated + ' atualizados' +
+      (r.error ? ' ERRO ' + r.error : '')).join(' | ');
+    toast('Restauração concluída. ' + resumo +
+      (d.ignoradas.length ? ' Ignoradas: ' + d.ignoradas.join(', ') : ''));
+    loadBackup();
   } catch (e) { toast(e.message, true); }
 }
 

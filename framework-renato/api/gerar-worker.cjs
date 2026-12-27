@@ -10,7 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 
-const VERSAO = '0.7.0';
+const VERSAO = '0.8.0';
 const RAIZ = path.join(__dirname, '..', '..');
 
 function embutir(arquivo, nome, retorno) {
@@ -40,12 +40,14 @@ function montarWorker() {
     embutir('nucleo.cjs', '__nucleo', '{ criarApi }') +
     embutir('generica.cjs', '__generica', '{ criarApiGenerica }') +
     embutir('objetos.cjs', '__objetos', '{ objetos }') +
+    embutir('backup.cjs', '__backup', '{ criarBackup }') +
     embutir('negocio.cjs', '__negocio', '{ criarNegocio }') +
     'const __sqlNeon = __neon.sqlNeon;\n' +
     'const __json = __configurar.json;\n' +
     'const __neg = __negocio.criarNegocio({ sqlNeon: __sqlNeon,' +
     ' json: __json, erro: __configurar.erro,' +
-    ' b64: __configurar.b64, deB64: __configurar.deB64 });\n' +
+    ' b64: __configurar.b64, deB64: __configurar.deB64,' +
+    ' criarBackup: __backup.criarBackup });\n' +
     'const __VERSAO = __neg.VERSAO;\n' +
     // Genérica: configurar A–F, dados (só properties pública; escrita
     // Admin) e objetos Imoveis/Resumo. users/investments/etc. fora de
@@ -74,7 +76,7 @@ function montarWorker() {
     '    try {\n' +
     "      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: {\n" +
     "        'Access-Control-Allow-Origin': '*',\n" +
-    "        'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Admin-Token',\n" +
+    "        'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Admin-Token, X-Acesso-Direto',\n" +
     "        'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS' } });\n" +
     "      if (caminho === '/api/versao')\n" +
     "        return __json(200, { servico: 'invistatop01', versao: __VERSAO," +

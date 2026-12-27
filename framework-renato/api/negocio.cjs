@@ -9,7 +9,7 @@
 'use strict';
 
 function criarNegocio(deps) {
-  const { sqlNeon, json, erro, b64, deB64 } = deps;
+  const { sqlNeon, json, erro, b64, deB64, criarBackup } = deps;
   // ---- API do site InvistaTop (negócio, sem mudança de rota) ----
   // Porte das rotas do backend Express (backend/routes/*) para o Worker,
   // lendo/gravando direto no Neon invista-top via sqlNeon + DATABASE_URL
@@ -18,7 +18,7 @@ function criarNegocio(deps) {
   // Senha de usuario: PBKDF2 (WebCrypto). Token de sessao: HMAC-SHA256
   // com chave derivada do ADMIN_TOKEN (ou da DATABASE_URL) do secret —
   // nenhum segredo no codigo.
-  const VERSAO = '0.7.0';
+  const VERSAO = '0.8.0';
   const num = (v) => (v === null || v === undefined ? v : Number(v));
   function resp(status, corpo) {
     const c = corpo && corpo.erro && !corpo.error ? { ...corpo, error: corpo.erro } : corpo;
@@ -100,6 +100,20 @@ function criarNegocio(deps) {
     if (!user.is_admin) throw erro(403, 'Acesso negado');
     return { ...user, via: 'usuario' };
   }
+  // Backup padrao Motos03 (api/backup.cjs): todas as tabelas de
+  // dados menos configurar/credenciais (users sem password),
+  // restaurar por id sem apagar, aviso de 7 dias, zip do codigo.
+  // Acesso: exigirAdmin (token Admin, acesso direto em
+  // desenvolvimento ou login de administrador; producao sem direto).
+  const backup = criarBackup ? criarBackup({
+    servico: 'invistatop01', versao: VERSAO,
+    codigoZip: 'https://github.com/linkportal/InvistaTop01/archive/refs/heads/main.zip',
+    sql: (env, query, params) => sqlNeon(env, query, params || []),
+    autorizar: async (req, env) => {
+      try { await exigirAdmin(req, env); return true; }
+      catch { return false; }
+    },
+  }) : null;
   const publicoUser = (u) => ({ id: u.id, name: u.name, email: u.email, phone: u.phone || '',
     balance: num(u.balance), is_admin: u.is_admin, status: u.status,
     created_at: u.created_at, last_login: u.last_login });
@@ -199,11 +213,19 @@ function criarNegocio(deps) {
 
   async function tratarNegocio(req, env, url, caminho) {
     const metodo = req.method;
-    const corpo = (metodo === 'POST' || metodo === 'PUT')
-      ? await req.json().catch(() => ({})) : {};
     const seg = caminho.split('/').filter(Boolean); // ['api', ...]
     const rota = seg.slice(1).join('/');
     const idRota = seg[2] ? decodeURIComponent(seg[2]) : null;
+
+    // ---- backup (Admin; ver api/backup.cjs) ----
+    // Antes de ler o corpo: o backup lê o JSON dele mesmo.
+    if (backup && (caminho === '/api/backup' ||
+        caminho === '/api/backup/codigo' ||
+        caminho === '/api/backup/status'))
+      return backup.tratar(req, env);
+
+    const corpo = (metodo === 'POST' || metodo === 'PUT')
+      ? await req.json().catch(() => ({})) : {};
 
     // ---- imoveis (publico) ----
     if (rota === 'properties' && metodo === 'GET') {

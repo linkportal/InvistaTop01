@@ -124,3 +124,36 @@ criptografado (AES-256-GCM) na tabela Configurar deste projeto.
   `/api/objeto/Imoveis/listar` e `/api/dados/properties`,
   configurar A-F configuradas, Resumo sem token 401.
   `invistatop01-api` continua desligado (script preservado).
+
+## Atualizacao 2026-12-27 — Backup padrao Motos03 0.8.0 + fim do -api e do build Git
+
+- Tela **Backup** no Admin (`/admin`, menu Sistema) + rota
+  `POST /api/backup` (`framework-renato/api/backup.cjs`, ligado no
+  `negocio.cjs`): exporta todas as tabelas de dados do Neon
+  invista-top menos `configurar` (chaves A–F) e credenciais
+  (`users.password` fora); restaura por id sem apagar nada (senha
+  atual nunca sobrescrita); status com contagens e aviso de backup
+  vencido apos 7 dias (`settings/backup_last_export`); botao
+  "Baixar codigo (.zip)" do GitHub. Acesso: token Admin, acesso
+  direto em desenvolvimento ou login de administrador; producao
+  sem acesso direto. Pacote completo na maquina do Renato em
+  `InvistaTop01\_Bak\backup-completo-2026-12-27\` (BD, zip,
+  schema, COMO-RESTAURAR.md, MANIFESTO.md). Testes:
+  `node test/teste-backup.cjs` + `node test/teste-generica.cjs`.
+  Publicar: `node framework-renato/api/gerar-worker.cjs &&
+  node publicar.cjs` (preserva secrets, verifica ao vivo).
+- Build do Cloudflare (Workers Builds, integracao GitHub) falhava
+  desde 14/12/2026 em todo push: o clone quebrava em "error
+  occurred while updating repository submodules" por causa do
+  gitlink `_Bak/bak 2026.12.05` (mode 160000) sem `.gitmodules`;
+  alem disso nao havia `wrangler.toml` na raiz e o unico existente
+  apontava para o antigo `invistatop01-api`. Correcao: integracao
+  Git duplicada desligada (a publicacao e da automacao via API,
+  preservando secrets), `wrangler.toml` na raiz documentando o
+  Worker oficial `invistatop01` e o de `framework-renato/`
+  corrigido para o mesmo nome. O Worker oficial NAO foi eliminado.
+- `invistatop01-api` eliminado em 27/12/2026 apos conferir: rota
+  (subdomain) ja desligada, nenhuma rota, nenhum service binding
+  de outro Worker apontando para ele (o Dinka02 usa
+  `API_INVISTATOP01` -> `invistatop01`) e site oficial 200 antes e
+  depois. Nao recrie o "-api".

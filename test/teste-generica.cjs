@@ -50,14 +50,14 @@ const req = (metodo, caminho, corpo, token) => new Request(
     tabelas: ['properties'], publicas: ['properties'],
     objetos, sqlImpl: sqlFalso, lojaConfigurar: loja });
 
-  await ok('versão única 0.7.0 (gerador = negócio)', () => {
+  await ok('versão única 0.8.0 (gerador = negócio)', () => {
     const json = (status, corpo) => new Response(JSON.stringify(corpo),
       { status, headers: { 'Content-Type': 'application/json' } });
     const neg = criarNegocio({ sqlNeon: sqlFalso, json,
       erro: (status, msg) => Object.assign(new Error(msg), { status }),
       b64: (buf) => Buffer.from(buf).toString('base64'),
       deB64: (s) => Uint8Array.from(Buffer.from(s, 'base64')) });
-    assert.strictEqual(VERSAO, '0.7.0');
+    assert.strictEqual(VERSAO, '0.8.0');
     assert.strictEqual(neg.VERSAO, VERSAO);
   });
 
@@ -65,7 +65,7 @@ const req = (metodo, caminho, corpo, token) => new Request(
     const r = await api.tratar(req('GET', '/api/objetos'), env);
     const d = await r.json();
     assert.deepStrictEqual(d.objetos.map((o) => o.nome), ['Imoveis', 'Resumo']);
-    assert.strictEqual(d.versao, '0.7.0');
+    assert.strictEqual(d.versao, '0.8.0');
   });
 
   await ok('Imoveis.listar público, com exemplo/tokens calculados', async () => {
@@ -210,7 +210,7 @@ const req = (metodo, caminho, corpo, token) => new Request(
       { yield_annual: 11 }, 'token-teste');
     assert.strictEqual(r.status, 200); assert.strictEqual(r.d.yield_annual, 11);
     r = await chamar('GET', '/api/admin/verificar', null, 'token-teste');
-    assert.strictEqual(r.status, 200); assert.strictEqual(r.d.versao, '0.7.0');
+    assert.strictEqual(r.status, 200); assert.strictEqual(r.d.versao, '0.8.0');
     r = await chamar('DELETE',
       '/api/admin/properties/' + id + '?definitivo=1', null, 'token-teste');
     assert.strictEqual(r.status, 200); assert.strictEqual(r.d.excluido, true);

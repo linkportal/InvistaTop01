@@ -1,0 +1,12 @@
+# Worker oficial do InvistaTop01 (site + API no mesmo Worker, sem "-api").
+# Publicação normal é pela automação (node framework-renato/api/gerar-worker.cjs
+# && node publicar.cjs), preservando os secrets DATABASE_URL/ADMIN_TOKEN.
+# A integração Git do Cloudflare (Workers Builds) foi desligada em
+# 27/12/2026: ela falhava no clone por causa do gitlink
+# "_Bak/bak 2026.12.05" sem .gitmodules e duplicava a publicação.
+# Este arquivo documenta o Worker para um deploy manual equivalente:
+#   npx wrangler deploy
+name = "invistatop01"
+main = "framework-renato/api/worker.js"
+compatibility_date = "2025-01-01"
+workers_dev = true

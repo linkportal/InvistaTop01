@@ -1,8 +1,9 @@
-# Worker da API de Configuracoes (padrao Renato).
-# Publicar:  npx wrangler deploy -c framework-renato/wrangler.toml
-# Secrets (uma vez): DATABASE_URL, ADMIN_TOKEN, CHAVE_INTERNA
-#   npx wrangler secret put DATABASE_URL -c framework-renato/wrangler.toml
-name = "invistatop01-api"
+# Aponta para o Worker OFICIAL invistatop01 (site + API no mesmo
+# Worker). O antigo invistatop01-api foi absorvido/desligado em
+# 27/12/2026 — não recrie o "-api". Publicação normal:
+#   node framework-renato/api/gerar-worker.cjs && node publicar.cjs
+# (na raiz do repo). Manual equivalente, da raiz: npx wrangler deploy
+name = "invistatop01"
 main = "api/worker.js"
-compatibility_date = "2026-12-01"
-compatibility_flags = ["nodejs_compat"]
+compatibility_date = "2025-01-01"
+workers_dev = true
